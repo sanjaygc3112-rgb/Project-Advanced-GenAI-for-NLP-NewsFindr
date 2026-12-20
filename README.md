@@ -1,849 +1,179 @@
 # NewsFindr
-## Advanced Generative AI for Natural Language Processing
 
-### AI-Powered Personalized News Retrieval Agent using Agentic AI
-
----
-
-# 1. Project Overview
-
-NewsFindr is an Agentic AI-based personalized news discovery system that retrieves relevant and trustworthy news articles based on individual customer interests.
-
-The system combines:
-
-- Large Language Models (LLM)
-- SQL Database Agents
-- Search Agents
-- Natural Language Processing
-- News Retrieval
-- Article Summarization
-
-to provide personalized news recommendations.
-
-The objective of NewsFindr is to reduce information overload by automatically finding, filtering, ranking and summarizing the most relevant news for each customer.
+NewsFindr is an Agentic AI-based personalized news retrieval system built for the **Advanced GenAI for NLP** project. Given a customer's email address, it looks up their profile and stored interests in a SQLite database, expands those interests into timely search queries using a Groq-hosted LLM, fetches live articles via DuckDuckGo News, filters for trusted publishers, ranks the best matches, and generates concise, explainable summaries.
 
 ---
 
-# 2. Business Problem
+## Why NewsFindr?
 
-Traditional news platforms provide thousands of articles every day. Users often face problems such as:
+Most news feeds and search engines flood readers with clickbait, outdated stories, or content from unverified domains. NewsFindr tackles this with a structured multi-agent pipeline:
 
-- Too much irrelevant information
-- Difficulty finding trustworthy sources
-- Lack of personalization
-- Time-consuming manual search
-- Outdated recommendations
-
-NewsFindr solves this problem by creating an AI-powered news retrieval workflow.
-
-The system understands customer preferences, searches latest news, validates trusted sources and generates personalized summaries.
+- **Personalization from Customer Profiles:** Reads customer interests directly from the `customers` table via a read-only LangChain SQL Agent.
+- **Smart Query Expansion:** Uses Groq (`ChatGroq`) to turn broad topic tags (like `Technology`, `Automobile`, or `Science`) into focused latest-news queries.
+- **Trusted Source Filtering:** Validates every candidate URL against a curated allow-list of credible international, Indian, automotive, and sports publishers.
+- **Zero-Hallucination URL Selection:** Forces the LLM to pick only from verified search results and cross-checks every returned URL against the original candidate list.
+- **Concise Summaries & Reasoning:** Extracts article content with `BeautifulSoup` and produces a 3–4 line summary along with a short explanation of why each article fits the reader.
 
 ---
 
-# 3. Project Objectives
+## System Architecture
 
-The main objectives are:
-
-1. Retrieve customer profile information automatically.
-2. Understand customer interests.
-3. Generate intelligent search queries using LLM.
-4. Retrieve latest news articles.
-5. Filter trusted publishers.
-6. Select the most relevant articles.
-7. Generate concise summaries.
-8. Provide explainable recommendations.
-
----
-
-# 4. High-Level Architecture
-
-```
-                 User Email
-                     |
-                     |
-                     v
-          +--------------------+
-          |   SQL Agent        |
-          | Customer Retrieval |
-          +--------------------+
-                     |
-                     |
-                     v
-             Customer Profile
-        (Name, Email, Interests)
-                     |
-                     |
-                     v
-          +--------------------+
-          |  Groq LLM Agent    |
-          | Query Expansion    |
-          +--------------------+
-                     |
-                     |
-                     v
-          Expanded News Queries
-                     |
-                     |
-                     v
-          +--------------------+
-          | Search Agent       |
-          | DuckDuckGo News    |
-          +--------------------+
-                     |
-                     |
-                     v
-             News Articles
-                     |
-                     |
-                     v
-          +--------------------+
-          | Validation Layer   |
-          | Trusted Sources    |
-          +--------------------+
-                     |
-                     |
-                     v
-          +--------------------+
-          | LLM Ranking Agent  |
-          | URL Selection      |
-          +--------------------+
-                     |
-                     |
-                     v
-          +--------------------+
-          | Summary Agent      |
-          | Article Summary    |
-          +--------------------+
-                     |
-                     |
-                     v
-
-          Personalized News Feed
+```text
+Customer Email
+      │
+      ▼
+┌───────────────────────────────┐
+│   SQL Agent (LangChain)       │
+│   Read-only SQLite lookup     │
+└───────────────┬───────────────┘
+                │ Customer Profile & Interests
+                ▼
+┌───────────────────────────────┐
+│   Groq LLM Query Expansion    │
+│   Interest -> News Query      │
+└───────────────┬───────────────┘
+                │ Expanded Queries
+                ▼
+┌───────────────────────────────┐
+│   Search Agent (DuckDuckGo)   │
+│   Live News Retrieval         │
+└───────────────┬───────────────┘
+                │ Raw Articles
+                ▼
+┌───────────────────────────────┐
+│   Trusted Domain Filter       │
+│   Allow-list + Deduplication  │
+└───────────────┬───────────────┘
+                │ Verified Candidates
+                ▼
+┌───────────────────────────────┐
+│   LLM Selection & Ranking     │
+│   Top 3 Verified URLs         │
+└───────────────┬───────────────┘
+                │ Selected Articles
+                ▼
+┌───────────────────────────────┐
+│   Summarization Agent         │
+│   BS4 Extract + Groq Summary  │
+└───────────────┬───────────────┘
+                │
+                ▼
+  Personalized News Report (Top 3)
 ```
 
 ---
 
-# 5. Complete Program Execution Flow
+## Database Schema
 
-The complete NewsFindr workflow works as follows:
+The SQLite database (`customer.db`) contains a single table named `customers`:
 
----
-
-## Step 1: Application Startup
-
-When the user runs:
-
-```
-python main.py
-```
-
-the application performs:
-
-- Loads environment variables
-- Verifies customer database availability
-- Initializes Groq LLM
-- Tests LLM connectivity
-
-Example:
-
-```
-Database verified successfully.
-
-Groq LLM initialized successfully.
-
-LLM Test Response:
-Artificial Intelligence is...
-```
+| Column | Description |
+|---|---|
+| `id` | Auto-incrementing internal numeric primary key |
+| `customer_id` | External unique identifier for the customer |
+| `name` | Customer's first name |
+| `email` | Unique customer email address used for lookup |
+| `interests` | List of topic interests (JSON array or comma-separated text) |
+| `last_updated` | Timestamp of the last record creation or update |
 
 ---
 
-# Step 2: User Authentication Using Email
+## Tech Stack
 
-The user provides a registered customer email.
-
-Example:
-
-```
-Enter customer email address:
-
-emma.a88fec03-c@gmail.com
-```
-
-The system sends this email to the SQL Agent.
+- **Language:** Python 3.11
+- **Agent & LLM Framework:** LangChain, LangGraph, `langchain-community`, `langchain-groq`
+- **LLM Provider:** Groq (`openai/gpt-oss-120b` by default)
+- **Database:** SQLite + SQLAlchemy (enforced read-only via `PRAGMA query_only = ON`)
+- **News Search:** DuckDuckGo News (`ddgs`)
+- **Article Extraction:** `requests`, `beautifulsoup4`, `lxml`
+- **Testing & Notebook:** `pytest`, Jupyter Notebook
 
 ---
 
-# Step 3: SQL Agent Customer Retrieval
+## Project Structure
 
-The SQL Agent performs the following actions:
-
-### 1. Identify available tables
-
-Tool:
-
-```
-sql_db_list_tables
-```
-
-Output:
-
-```
-customers
-```
-
----
-
-### 2. Read table structure
-
-Tool:
-
-```
-sql_db_schema
-```
-
-The agent understands:
-
-```
-customers
-
-id
-customer_id
-name
-email
-interests
-last_updated
-```
-
----
-
-### 3. Generate SQL Query
-
-The agent creates:
-
-```sql
-SELECT 
-id,
-customer_id,
-name,
-email,
-interests,
-last_updated
-
-FROM customers
-
-WHERE LOWER(email)
-=
-LOWER('customer_email');
-```
-
----
-
-### 4. Execute Query
-
-Tool:
-
-```
-sql_db_query
-```
-
-Example result:
-
-```
-Customer Name:
-Emma
-
-Interests:
-Technology, Automobile
-```
-
----
-
-# Step 4: Customer Interest Extraction
-
-The system extracts customer preferences.
-
-Example:
-
-Input:
-
-```
-["Technology","Automobile"]
-```
-
-Converted into:
-
-```
-Technology
-
-Automobile
-```
-
-These interests are passed to the Search Agent.
-
----
-
-# Step 5: LLM Search Query Generation
-
-The Groq LLM expands simple interests into meaningful news queries.
-
-Example:
-
-Customer Interest:
-
-```
-Technology
-```
-
-Generated Query:
-
-```
-latest technology news December 2026
-```
-
-Another example:
-
-```
-Automobile
-```
-
-Generated Query:
-
-```
-latest automobile industry news
-```
-
-This improves search accuracy.
-
----
-
-# Step 6: News Retrieval Agent
-
-The Search Agent uses DuckDuckGo News Search.
-
-Responsibilities:
-
-- Search latest news
-- Retrieve article title
-- Retrieve publisher
-- Retrieve URL
-- Retrieve publication date
-
-Example:
-
-```
-Technology News
-
-Reuters
-https://reuters.com/technology/article
-
-Published:
-2026-12-19
-```
-
----
-
-# Step 7: Trusted Source Validation
-
-The system validates publishers using configured trusted domains.
-
-Example trusted sources:
-
-```
-reuters.com
-
-bbc.com
-
-apnews.com
-
-cnbc.com
-
-thehindu.com
-
-indianexpress.com
-```
-
-Only trusted articles continue.
-
-Example:
-
-Accepted:
-
-```
-Reuters
-True
-```
-
-Rejected:
-
-```
-Unknown Website
-False
-```
-
----
-
-# Step 8: LLM Based Article Selection
-
-The LLM receives:
-
-- Customer interests
-- Available news articles
-- Article URLs
-- Publisher information
-
-
-The LLM selects:
-
-- Relevant articles
-- Latest articles
-- Interest-matching articles
-
-Example:
-
-```
-Top 3 Recommended Articles
-
-1. AI Industry Growth Report
-2. Latest Automobile Technology
-3. Electric Vehicle Market Update
-```
-
----
-
-# Step 9: Article Summarization
-
-The Summary Agent generates concise summaries.
-
-Example:
-
-Original article:
-
-```
-1000 words
-```
-
-Generated summary:
-
-```
-The article discusses the latest AI
-developments and their impact on businesses.
-```
-
----
-
-# Step 10: Final Recommendation Output
-
-The user receives:
-
-```
-================================
-
-NEWSFINDR
-
-Customer:
-Emma
-
-Interests:
-Technology, Automobile
-
-
-Recommended News:
-
-
-1.
-Title:
-AI Industry Growth Report
-
-Source:
-Reuters
-
-Summary:
-AI investment continues to grow...
-
-
-2.
-Title:
-Electric Vehicle Market Update
-
-Source:
-BBC
-
-Summary:
-EV adoption is increasing globally...
-
-
-================================
-```
-
----
-
-# 6. Technology Stack
-
-| Technology | Purpose |
-|-|-|
-| Python | Application Development |
-| LangChain | Agent Framework |
-| LangGraph | Agent Workflow |
-| Groq LLM | Generative AI |
-| SQLite | Customer Database |
-| SQL Agent | Database Retrieval |
-| DuckDuckGo News | News Search |
-| BeautifulSoup | Article Extraction |
-| SQLAlchemy | Database Connection |
-| Pytest | Testing |
-| Jupyter Notebook | Submission |
-
----
-
-# 7. Project Folder Structure
-
-```
+```text
 NewsFindr/
-
-│
-├── main.py
-├── customer.db
-├── .env
-├── .env.example
-├── requirements.txt
+├── main.py                     # CLI entry point
+├── customer.db                 # SQLite customer profile database
+├── requirements.txt            # Python dependencies
+├── .env.example                # Environment variable template
 ├── README.md
-│
 ├── src/
-│
-│   ├── config.py
-│   ├── db_agent.py
-│   ├── llm_agent.py
-│   ├── search_agent.py
-│   ├── summarize_agent.py
-│   └── pipeline.py
-│
+│   ├── config.py               # Environment config, model settings, trusted domains
+│   ├── db_agent.py             # Read-only LangChain SQL Agent and email verification
+│   ├── llm_agent.py            # Groq LLM setup, query expansion, URL selection, reasoning
+│   ├── search_agent.py         # DuckDuckGo news search, domain validation, normalization
+│   ├── summarize_agent.py      # Web scraping with BeautifulSoup and Groq summarization
+│   └── pipeline.py             # End-to-end NewsFindr orchestration pipeline
 ├── tests/
-│
 │   ├── test_db_agent.py
 │   ├── test_search_agent.py
 │   └── test_pipeline.py
-│
 └── notebooks/
-
-    └── NewsFindr.ipynb
+    └── NewsFindr.ipynb         # Full executed project notebook
 ```
 
 ---
 
-# 8. File Responsibilities
+## Getting Started
 
-## main.py
+### 1. Clone the Repository
 
-Application entry point.
-
-Responsibilities:
-
-- Start application
-- Load LLM
-- Accept customer email
-- Execute pipeline
-- Display final results
-
-
----
-
-## config.py
-
-Stores:
-
-- API configuration
-- Database path
-- Model name
-- Trusted publishers
-
-
----
-
-## db_agent.py
-
-SQL Agent implementation.
-
-Responsibilities:
-
-- Connect SQLite database
-- Initialize SQL toolkit
-- Retrieve customer profile
-- Extract interests
-
-
----
-
-## llm_agent.py
-
-Groq LLM integration.
-
-Responsibilities:
-
-- Initialize LLM
-- Generate search queries
-- Select URLs
-- Generate explanations
-
-
----
-
-## search_agent.py
-
-News retrieval module.
-
-Responsibilities:
-
-- DuckDuckGo search
-- Normalize results
-- Validate domains
-
-
----
-
-## summarize_agent.py
-
-Summary generation.
-
-Responsibilities:
-
-- Extract article content
-- Generate summaries
-
-
----
-
-## pipeline.py
-
-Main orchestration layer.
-
-Connects all agents:
-
-```
-SQL Agent
-    |
-Search Agent
-    |
-Validation
-    |
-LLM Ranking
-    |
-Summary Agent
+```bash
+git clone https://github.com/sanjaygc3112-rgb/Project-Advanced-GenAI-for-NLP-NewsFindr.git
+cd Project-Advanced-GenAI-for-NLP-NewsFindr
 ```
 
----
+### 2. Create a Virtual Environment & Install Dependencies
 
-# 9. Installation Guide
-
-## Step 1: Clone Repository
-
-```
-git clone <repository-url>
-```
-
-Go inside project:
-
-```
-cd NewsFindr
-```
-
----
-
-## Step 2: Create Virtual Environment
-
-
-Windows:
-
-```
+```bash
 python -m venv .venv
 ```
 
+Activate it on Windows:
 
-Activate:
-
-```
+```bash
 .venv\Scripts\activate
 ```
 
----
+Install the required packages:
 
-## Step 3: Install Dependencies
-
-
-```
+```bash
 pip install -r requirements.txt
 ```
 
----
+### 3. Configure Environment Variables
 
-# 10. Environment Configuration
+Create a `.env` file in the project root with your Groq API key and settings:
 
-
-Create:
-
-```
-.env
-```
-
-
-Add:
-
-```
-GROQ_API_KEY=your_api_key
-
-GROQ_MODEL=your_model_name
-
+```env
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
 CUSTOMER_DB_PATH=customer.db
-
 MAX_RESULTS=3
 ```
 
 ---
 
-# 11. Run Application
+## Running the Project
 
+### CLI Application
 
-Execute:
+Run the interactive script and enter a registered customer email when prompted:
 
-```
+```bash
 python main.py
 ```
 
-Provide customer email:
+### Jupyter Notebook
 
-```
-Enter customer email address:
-```
+The complete walkthrough—covering LLM initialization, SQL Agent execution, DuckDuckGo search + trusted domain filtering, URL selection, summarization, and 3 end-to-end customer queries—is available in `notebooks/NewsFindr.ipynb`.
 
-The system will generate personalized news.
+### Automated Tests
 
----
+Run the test suite with:
 
-# 12. Running Tests
-
-
-Install:
-
-```
-pip install pytest
-```
-
-
-Run:
-
-```
+```bash
 pytest -v
 ```
-
-
-Test modules:
-
-```
-test_db_agent.py
-
-test_search_agent.py
-
-test_pipeline.py
-```
-
----
-
-# 13. Notebook Submission
-
-
-
-```
-NewsFindr.ipynb
-```
-
-Convert notebook to HTML:
-
-```
-jupyter nbconvert --to html NewsFindr.ipynb
-```
-
-Final submission:
-
-```
-NewsFindr.html
-```
-
-The notebook should contain:
-
-- Introduction
-- Architecture
-- Code execution
-- SQL Agent demonstration
-- Search Agent demonstration
-- Three customer queries
-- News summaries
-- Observations
-- Conclusion
-
-
----
-
-# 14. Security Considerations
-
-Before uploading to GitHub:
-
-Remove:
-
-```
-.env
-customer.db
-```
-
-because they contain:
-
-- API credentials
-- Customer information
-
-
-Use:
-
-```
-.env.example
-```
-
-for sharing configuration format.
-
----
-
-# 15. Future Enhancements
-
-Possible improvements:
-
-- Streamlit Web Application
-- User login system
-- Vector database integration
-- RAG based article retrieval
-- News credibility scoring
-- Multi-language news support
-- Email news delivery
-
-
----
-
-# 16. Conclusion
-
-NewsFindr demonstrates an end-to-end Agentic AI workflow combining:
-
-- Database Agents
-- Large Language Models
-- Search Agents
-- NLP techniques
-- Automated summarization
-
-The project provides personalized, trustworthy and explainable news recommendations while reducing information overload.
-
----
-
-## Author
-
-Developed as part of:
-
-**Advanced Generative AI for Natural Language Processing Project**
-
-Project Name:
-
-**NewsFindr**
