@@ -1,0 +1,29 @@
+
+# LangChain and Agent Framework
+langchain>=1.0,<2.0
+langchain-community>=0.4,<1.0
+langchain-groq>=1.0,<2.0
+langgraph>=1.0,<2.0
+
+# Database
+sqlalchemy>=2.0,<3.0
+
+# Data Processing
+pandas>=2.0
+
+# Environment
+python-dotenv
+
+# News Retrieval
+ddgs
+
+# Article Extraction
+requests
+beautifulsoup4
+lxml
+
+# Testing
+pytest>=8.0
+
+# Jupyter Notebook
+ipykernel
